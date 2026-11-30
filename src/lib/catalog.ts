@@ -84,3 +84,58 @@ export async function getModelPrices(modelId: number): Promise<PriceRow[]> {
 export async function getModelBySlug(slug: string) {
   return db.model.findFirst({ where: { slug, active: true }, include: { brand: true, deviceType: true } });
 }
+
+export type IssueSummary = {
+  slug: string;
+  name: string;
+  label: string;
+  description: string;
+  appliesTo: string[];
+  fromCents: number | null;
+  /** Median ETA across models (quotable rows only). */
+  typicalEtaMinutes: number | null;
+  minWarrantyDays: number | null;
+  maxWarrantyDays: number | null;
+  anyFreeGlass: boolean;
+  modelCount: number;
+};
+
+function median(nums: number[]) {
+  if (!nums.length) return null;
+  const s = [...nums].sort((a, b) => a - b);
+  return s[Math.floor((s.length - 1) / 2)];
+}
+
+/** "From $X", typical ETA and warranty per issue across all active models. */
+export async function getIssueSummaries(): Promise<IssueSummary[]> {
+  const [issues, rows] = await Promise.all([
+    db.issue.findMany({ where: { active: true }, orderBy: { sortOrder: "asc" } }),
+    db.repairPrice.findMany({ where: { available: true, needsDiagnostic: false, model: { active: true } } }),
+  ]);
+  return issues.map((i) => {
+    const r = rows.filter((x) => x.issueId === i.id && (x.price != null || (x.priceMin != null && x.priceMax != null)));
+    const mins = r.map((x) => x.price ?? Math.min(x.priceMin!, x.priceMax!));
+    return {
+      slug: i.slug,
+      name: i.name,
+      label: i.label,
+      description: i.description,
+      appliesTo: i.appliesTo.split(",").map((s) => s.trim()),
+      fromCents: mins.length ? Math.min(...mins) : null,
+      typicalEtaMinutes: median(r.map((x) => x.etaMinutes)),
+      minWarrantyDays: r.length ? Math.min(...r.map((x) => x.warrantyDays)) : null,
+      maxWarrantyDays: r.length ? Math.max(...r.map((x) => x.warrantyDays)) : null,
+      anyFreeGlass: r.some((x) => x.includesFreeGlass),
+      modelCount: new Set(r.map((x) => x.modelId)).size,
+    };
+  });
+}
+
+export async function getEstimatorProps() {
+  const { getSettings, pricingSettingsFrom } = await import("./settings");
+  const [catalog, settings] = await Promise.all([getCatalog(), getSettings()]);
+  return {
+    catalog,
+    settings: { ...pricingSettingsFrom(settings), shopWhileRepairMaxMinutes: settings.shopWhileRepairMaxMinutes },
+  };
+}
