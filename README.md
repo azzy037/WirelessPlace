@@ -37,38 +37,25 @@ Requires Node 20.9+.
 npm install
 ```
 
-```bash
-cp .env.example .env
-```
-
-Create the admin password hash, then paste the second line it prints (the `$`-escaped one) into `.env`:
+One-time setup. It creates `.env`, asks you to choose an admin password, creates the database and loads sample data:
 
 ```bash
-npm run hash-password -- 'choose-a-long-password'
+npm run setup
 ```
 
-Generate `SESSION_SECRET` and `RATE_LIMIT_SALT` (run twice, one value each):
+Then start the site:
 
 ```bash
-node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
+npm run build && npm start
 ```
 
-Create the database and load sample data:
+(or `npm run dev` while developing, which reloads as you edit code)
 
-```bash
-npx prisma migrate deploy
-```
-
-```bash
-npm run db:seed
-```
-
-```bash
-npm run dev
-```
 
 - **Site:** http://localhost:3000
-- **Admin:** http://localhost:3000/admin. The username is `owner` (or your `ADMIN_USERNAME`) and the password is the one you hashed.
+- **Admin:** http://localhost:3000/admin. The username is `owner` and the password is the one you chose during setup.
+
+To change the admin password later, delete the `ADMIN_PASSWORD_HASH` line from `.env` and run `npm run setup` again. Your data is kept.
 
 **Seed data.** The seed loads:
 - 29 phone and iPad models with **placeholder** prices

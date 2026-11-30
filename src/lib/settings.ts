@@ -8,9 +8,17 @@ export async function getSettings() {
   const s = await db.storeSettings.findUnique({ where: { id: 1 } });
   if (s) return s;
   // First run without seed: create defaults so the site never crashes.
-  return db.storeSettings.create({
-    data: { id: 1, nearbyAreas: JSON.stringify(store.defaultNearbyAreas) },
-  });
+  // Several build workers can get here at once, so a "row already exists"
+  // error just means another worker won the race: read its row instead.
+  try {
+    return await db.storeSettings.create({
+      data: { id: 1, nearbyAreas: JSON.stringify(store.defaultNearbyAreas) },
+    });
+  } catch (e) {
+    const again = await db.storeSettings.findUnique({ where: { id: 1 } });
+    if (again) return again;
+    throw e;
+  }
 }
 
 export type Settings = Awaited<ReturnType<typeof getSettings>>;
