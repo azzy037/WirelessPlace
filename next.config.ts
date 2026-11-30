@@ -9,6 +9,11 @@ const securityHeaders = [
 
 const nextConfig: NextConfig = {
   poweredByHeader: false,
+  experimental: {
+    // Product photo uploads and CSV imports go through server actions.
+    // Vercel caps request bodies at 4.5 MB, so stay under that.
+    serverActions: { bodySizeLimit: "4mb" },
+  },
   images: {
     formats: ["image/avif", "image/webp"],
     localPatterns: [{ pathname: "/api/product-images/**" }, { pathname: "/**" }],

@@ -49,7 +49,7 @@ export default async function EditProduct({ params, searchParams }: { params: Pr
           <div className="sm:col-span-2">
             <label htmlFor="images" className="label">Add photos</label>
             <input id="images" name="images" type="file" accept="image/jpeg,image/png,image/webp" multiple className="block w-full text-sm" />
-            <p className="mt-1 text-xs text-slate-600">JPG, PNG or WebP, up to 2 MB each. Photos are resized automatically for the site.</p>
+            <p className="mt-1 text-xs text-slate-600">JPG, PNG or WebP, up to 2 MB each and about 3.5 MB per save. Photos are resized automatically for visitors.</p>
           </div>
           <ACheck label="Show in shop" name="active" defaultChecked={p?.active ?? true} />
         </div>

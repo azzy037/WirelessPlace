@@ -33,7 +33,8 @@ export default async function HomePage() {
             <h1 className="text-2xl font-bold tracking-tight text-slate-900 sm:text-4xl lg:text-5xl">
               Phone &amp; iPad repair in Plano, <span className="text-accent">done while you shop.</span>
             </h1>
-            <div className="mt-3 flex flex-wrap items-center gap-2">
+            {/* Stacked on phones so the chip text changing after load can't shift the estimator (CLS). */}
+            <div className="mt-3 flex flex-col items-start gap-2 sm:flex-row sm:items-center">
               <OpenChip rules={hours.rules} holidays={hours.holidays} tz={store.timezone} />
               <a href={store.google.mapsUrl} target="_blank" rel="noopener noreferrer" className="chip min-h-8 bg-white text-slate-800 ring-1 ring-slate-200 hover:ring-slate-400">
                 <StarIcon className="h-4 w-4 text-amber-500" />

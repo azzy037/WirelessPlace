@@ -39,6 +39,8 @@ export async function saveProduct(_prev: ActionState, fd: FormData): Promise<Act
 
   const files = fd.getAll("images").filter((f): f is File => f instanceof File && f.size > 0);
   const images: { data: Uint8Array<ArrayBuffer>; mimeType: string; alt: string }[] = [];
+  const totalBytes = files.reduce((n, f) => n + f.size, 0);
+  if (totalBytes > 3.5 * 1024 * 1024) return fail("Photos are too large together (max about 3.5 MB per save). Upload fewer at a time.");
   for (const f of files.slice(0, 6)) {
     if (f.size > MAX_IMAGE) return fail(`${f.name} is over 2 MB. Resize it and try again.`);
     const buf = new Uint8Array(await f.arrayBuffer());
