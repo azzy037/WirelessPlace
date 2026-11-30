@@ -1,10 +1,10 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Field, Honeypot, TextArea, postJson } from "./Field";
 
 export function ContactForm() {
-  const [device, setDevice] = useState("");
+  const deviceRef = useRef<HTMLInputElement>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [message, setMessage] = useState<string | null>(null);
   const [sent, setSent] = useState(false);
@@ -13,7 +13,7 @@ export function ContactForm() {
   // Prefill device from "Don't see your phone?" links (?device=...).
   useEffect(() => {
     const d = new URLSearchParams(window.location.search).get("device");
-    if (d) setDevice(d.slice(0, 80));
+    if (d && deviceRef.current && !deviceRef.current.value) deviceRef.current.value = d.slice(0, 80);
   }, []);
 
   async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
@@ -47,7 +47,7 @@ export function ContactForm() {
 
   return (
     <form onSubmit={onSubmit} noValidate className="space-y-4">
-      <Field label="Device" name="device" value={device} onChange={(e) => setDevice(e.target.value)} placeholder="e.g. Motorola Edge 2024" error={errors.device} optional />
+      <Field label="Device" name="device" ref={deviceRef} placeholder="e.g. Motorola Edge 2024" error={errors.device} optional />
       <TextArea label="What's wrong?" name="message" required maxLength={1000} error={errors.message} />
       <Field label="Name" name="name" autoComplete="name" required error={errors.name} />
       <Field label="Mobile phone" name="phone" type="tel" inputMode="tel" autoComplete="tel" required error={errors.phone} />

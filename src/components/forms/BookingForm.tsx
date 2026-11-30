@@ -36,12 +36,16 @@ export function BookingForm({
   const [message, setMessage] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
-  useEffect(() => {
-    if (!date) return;
-    let cancelled = false;
+  function pickDate(d: string | null) {
     setSlots(null);
     setSlotError(false);
     setStartsAt(null);
+    setDate(d);
+  }
+
+  useEffect(() => {
+    if (!date) return;
+    let cancelled = false;
     fetch(`/api/slots?date=${date}`)
       .then((r) => (r.ok ? r.json() : Promise.reject()))
       .then((d: { slots: Slot[] }) => !cancelled && setSlots(d.slots))
@@ -81,8 +85,8 @@ export function BookingForm({
     setMessage(res.data.message ?? "Something went wrong. Please call us.");
     if (res.status === 409 && date) {
       // refresh availability
-      setDate(null);
-      setTimeout(() => setDate(date), 0);
+      pickDate(null);
+      setTimeout(() => pickDate(date), 0);
     }
   }
 
@@ -105,7 +109,7 @@ export function BookingForm({
                 role="radio"
                 aria-checked={on}
                 aria-label={l.full}
-                onClick={() => setDate(d)}
+                onClick={() => pickDate(d)}
                 className={`flex min-h-16 min-w-20 shrink-0 flex-col items-center justify-center rounded-xl border-2 px-3 ${on ? "border-accent bg-accent text-white" : "border-slate-200 bg-white text-slate-900 hover:border-slate-400"}`}
               >
                 <span className="text-sm font-medium">{l.weekday}</span>

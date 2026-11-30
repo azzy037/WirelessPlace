@@ -2,12 +2,13 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { clearCart, setQty, useCart, MAX_QTY } from "@/lib/cart";
 import { formatMoney } from "@/lib/pricing";
 import { Field, Honeypot, TextArea, postJson } from "./Field";
 
 type Slot = { startsAt: string; label: string };
+const noopSubscribe = () => () => {};
 
 function dayLabel(d: string) {
   const [y, m, day] = d.split("-").map(Number);
@@ -23,12 +24,11 @@ export function CartView({ dates }: { dates: string[] }) {
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [message, setMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [mounted, setMounted] = useState(false);
-  useEffect(() => setMounted(true), []);
+  // true only in the browser (the cart lives in localStorage)
+  const mounted = useSyncExternalStore(noopSubscribe, () => true, () => false);
 
   useEffect(() => {
     if (!date) return;
-    setPickupAt("");
     fetch(`/api/slots?date=${date}&kind=pickup`)
       .then((r) => r.json())
       .then((d: { slots: Slot[] }) => setSlots(d.slots ?? []))
@@ -104,7 +104,10 @@ export function CartView({ dates }: { dates: string[] }) {
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label htmlFor="pickup-date" className="label">Pickup day</label>
-              <select id="pickup-date" className="input" value={date} onChange={(e) => setDate(e.target.value)}>
+              <select id="pickup-date" className="input" value={date} onChange={(e) => {
+                  setPickupAt("");
+                  setDate(e.target.value);
+                }}>
                 {dates.map((d) => <option key={d} value={d}>{dayLabel(d)}</option>)}
               </select>
             </div>

@@ -65,6 +65,7 @@ export function Estimator({
     return catalog.brands.filter((b) => slugs.has(b.slug));
   }, [catalog, typeSlug]);
 
+
   const loadPrices = useCallback(async (m: CatalogModel) => {
     setRows(null);
     setLoadError(false);
@@ -79,6 +80,8 @@ export function Estimator({
   }, []);
 
   // ---- Preselect from URL: ?model=iphone-14&issues=screen-replacement:premium or ?issue=screen-replacement
+  // Runs once after hydration: the page is statically cached, so the server can't know the query string.
+  /* eslint-disable react-hooks/set-state-in-effect */
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const sels = decodeSelections(params.get("issues") ?? params.get("issue"));
@@ -96,13 +99,11 @@ export function Estimator({
       setStep(sels.length ? "result" : "issues");
     } else {
       const t = params.get("type");
-      if (t && catalog.deviceTypes.some((d) => d.slug === t)) {
-        setTypeSlug(t);
-        setStep("brand");
-      }
+      if (t && catalog.deviceTypes.some((d) => d.slug === t)) chooseType(t);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+  /* eslint-enable react-hooks/set-state-in-effect */
 
   // Move focus to the step heading when the step changes (not on first render).
   const prevStep = useRef<Step>(step);
@@ -113,14 +114,6 @@ export function Estimator({
     headingRef.current?.focus({ preventScroll: true });
     headingRef.current?.scrollIntoView({ block: "nearest", behavior: "smooth" });
   }, [step]);
-
-  // Auto-skip brand step when there's only one brand (e.g. tablets = iPad).
-  useEffect(() => {
-    if (step === "brand" && brandsForType.length === 1) {
-      setBrandSlug(brandsForType[0].slug);
-      setStep("model");
-    }
-  }, [step, brandsForType]);
 
   // Keep shareable, PII-free state in the URL.
   useEffect(() => {
@@ -191,6 +184,25 @@ export function Estimator({
     setStep("type");
   }
 
+  function brandsFor(type: string) {
+    const slugs = new Set(catalog.models.filter((m) => m.typeSlug === type).map((m) => m.brandSlug));
+    return catalog.brands.filter((b) => slugs.has(b.slug));
+  }
+
+  /** Picking a type skips the brand step when there's only one brand (tablets = iPad). */
+  function chooseType(type: string) {
+    const brands = brandsFor(type);
+    setTypeSlug(type);
+    setModel(null);
+    if (brands.length === 1) {
+      setBrandSlug(brands[0].slug);
+      setStep("model");
+    } else {
+      setBrandSlug(null);
+      setStep("brand");
+    }
+  }
+
   function chooseModel(m: CatalogModel) {
     setModel(m);
     setBrandSlug(m.brandSlug);
@@ -250,12 +262,7 @@ export function Estimator({
               <button
                 key={d.slug}
                 type="button"
-                onClick={() => {
-                  setTypeSlug(d.slug);
-                  setBrandSlug(null);
-                  setModel(null);
-                  setStep("brand");
-                }}
+                onClick={() => chooseType(d.slug)}
                 className="flex min-h-28 flex-col items-center justify-center gap-2 rounded-2xl border-2 border-slate-200 bg-white p-4 text-lg font-semibold text-slate-900 hover:border-accent hover:bg-accent-soft"
               >
                 {d.slug === "tablet" ? <TabletIcon className="h-9 w-9 text-accent" /> : <SmartphoneIcon className="h-9 w-9 text-accent" />}

@@ -1,0 +1,7 @@
+device_type,brand,model,model_slug,release_year,issue,tier,price,price_min,price_max,eta_minutes,warranty_days,free_glass,needs_diagnostic,available
+phone,Apple,iPhone 15,iphone-15,2023,screen-replacement,standard,149,,,45,90,yes,no,yes
+phone,Apple,iPhone 15,iphone-15,2023,screen-replacement,original,229,,,45,365,yes,no,yes
+phone,Apple,iPhone 15,iphone-15,2023,camera-repair,standard,,59,129,60,90,yes,no,yes
+phone,Apple,iPhone 15,iphone-15,2023,water-damage-repair,standard,,,,1440,0,no,yes,yes
+phone,Samsung,Galaxy A16 5G,galaxy-a16,2024,back-glass-repair,standard,,,,,,no,no,no
+tablet,Apple,iPad (10th gen),ipad-10th-gen,2022,screen-replacement,standard,149,,,1440,90,no,no,yes

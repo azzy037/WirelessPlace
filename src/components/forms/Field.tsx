@@ -1,8 +1,8 @@
-import type { InputHTMLAttributes, TextareaHTMLAttributes } from "react";
+import type { ComponentProps, TextareaHTMLAttributes } from "react";
 
 type Base = { label: string; name: string; error?: string; hint?: string; optional?: boolean };
 
-export function Field({ label, name, error, hint, optional, ...rest }: Base & InputHTMLAttributes<HTMLInputElement>) {
+export function Field({ label, name, error, hint, optional, ...rest }: Base & ComponentProps<"input">) {
   const id = `f-${name}`;
   const describedBy = [hint ? `${id}-hint` : "", error ? `${id}-err` : ""].filter(Boolean).join(" ") || undefined;
   return (
