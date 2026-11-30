@@ -139,3 +139,30 @@ export async function getEstimatorProps() {
     settings: { ...pricingSettingsFrom(settings), shopWhileRepairMaxMinutes: settings.shopWhileRepairMaxMinutes },
   };
 }
+
+/** Model+issue combos that deserve a landing page (quotable price exists). */
+export async function getRepairPageCombos() {
+  const rows = await db.repairPrice.findMany({
+    where: { available: true, needsDiagnostic: false, model: { active: true }, issue: { active: true } },
+    select: { model: { select: { slug: true, name: true, releaseYear: true, brand: { select: { name: true, slug: true } } } }, issue: { select: { slug: true, name: true, sortOrder: true } }, price: true, priceMin: true },
+  });
+  const seen = new Map<string, { modelSlug: string; modelName: string; year: number | null; brand: string; issueSlug: string; issueName: string; sortOrder: number }>();
+  for (const r of rows) {
+    if (r.price == null && r.priceMin == null) continue;
+    const slug = `${r.model.slug}-${r.issue.slug}`;
+    if (!seen.has(slug))
+      seen.set(slug, { modelSlug: r.model.slug, modelName: r.model.name, year: r.model.releaseYear, brand: r.model.brand.name, issueSlug: r.issue.slug, issueName: r.issue.name, sortOrder: r.issue.sortOrder });
+  }
+  return [...seen.entries()].map(([slug, v]) => ({ slug, ...v }));
+}
+
+/** Split "iphone-14-pro-screen-replacement" into model + issue by matching known issue slugs. */
+export async function resolveRepairSlug(slug: string) {
+  const issues = await db.issue.findMany({ where: { active: true } });
+  const issue = issues.sort((a, b) => b.slug.length - a.slug.length).find((i) => slug.endsWith(`-${i.slug}`));
+  if (!issue) return null;
+  const modelSlug = slug.slice(0, -(issue.slug.length + 1));
+  const model = await getModelBySlug(modelSlug);
+  if (!model) return null;
+  return { model, issue };
+}
