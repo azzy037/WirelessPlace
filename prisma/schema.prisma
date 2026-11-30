@@ -1,0 +1,326 @@
+// Wireless Place data model.
+// SQLite locally; Turso (libSQL) in production via the driver adapter in src/lib/db.ts.
+// SQLite has no enums, so status-like fields are strings validated in src/lib/constants.ts.
+// Money is stored as integer cents everywhere.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+// ---------- Device catalog ----------
+
+model DeviceType {
+  id        Int     @id @default(autoincrement())
+  slug      String  @unique // "phone" | "tablet"
+  name      String
+  sortOrder Int     @default(0)
+  models    Model[]
+}
+
+model Brand {
+  id        Int     @id @default(autoincrement())
+  slug      String  @unique
+  name      String
+  sortOrder Int     @default(0)
+  models    Model[]
+}
+
+model Model {
+  id           Int           @id @default(autoincrement())
+  slug         String        @unique
+  name         String
+  brandId      Int
+  brand        Brand         @relation(fields: [brandId], references: [id])
+  deviceTypeId Int
+  deviceType   DeviceType    @relation(fields: [deviceTypeId], references: [id])
+  releaseYear  Int?
+  /// Extra search terms, comma separated (e.g. "A2650, 14pro").
+  aliases      String        @default("")
+  active       Boolean       @default(true)
+  prices       RepairPrice[]
+  bookings     Booking[]
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+
+  @@index([brandId, deviceTypeId])
+}
+
+model Issue {
+  id          Int           @id @default(autoincrement())
+  slug        String        @unique
+  name        String
+  /// Short customer-facing label for the picker ("Cracked screen").
+  label       String
+  description String        @default("")
+  /// Comma separated device type slugs this issue applies to ("phone,tablet").
+  appliesTo   String        @default("phone,tablet")
+  sortOrder   Int           @default(0)
+  active      Boolean       @default(true)
+  prices      RepairPrice[]
+}
+
+model RepairTier {
+  id                 Int           @id @default(autoincrement())
+  slug               String        @unique // standard | premium | original
+  name               String
+  /// One line shown under the tier in the estimator.
+  description        String
+  /// Default warranty for new price rows using this tier.
+  defaultWarrantyDays Int          @default(90)
+  sortOrder          Int           @default(0)
+  prices             RepairPrice[]
+}
+
+model RepairPrice {
+  id                Int        @id @default(autoincrement())
+  modelId           Int
+  model             Model      @relation(fields: [modelId], references: [id], onDelete: Cascade)
+  issueId           Int
+  issue             Issue      @relation(fields: [issueId], references: [id], onDelete: Cascade)
+  tierId            Int
+  tier              RepairTier @relation(fields: [tierId], references: [id])
+  /// Fixed price in cents. Use priceMin/priceMax instead when the repair has variables.
+  price             Int?
+  priceMin          Int?
+  priceMax          Int?
+  etaMinutes        Int        @default(60)
+  warrantyDays      Int        @default(90)
+  includesFreeGlass Boolean    @default(false)
+  /// No fixed price: customer is told a free diagnostic is needed.
+  needsDiagnostic   Boolean    @default(false)
+  /// false = "we don't offer this repair for this model".
+  available         Boolean    @default(true)
+  /// true for seeded sample data. CSV import and admin edits clear it.
+  isPlaceholder     Boolean    @default(false)
+  updatedAt         DateTime   @updatedAt
+
+  @@unique([modelId, issueId, tierId])
+  @@index([issueId])
+}
+
+// ---------- Shop ----------
+
+model ProductCategory {
+  id        Int       @id @default(autoincrement())
+  slug      String    @unique
+  name      String
+  sortOrder Int       @default(0)
+  products  Product[]
+}
+
+model Product {
+  id                Int               @id @default(autoincrement())
+  slug              String            @unique
+  name              String
+  description       String            @default("")
+  categoryId        Int
+  category          ProductCategory   @relation(fields: [categoryId], references: [id])
+  priceCents        Int
+  stock             Int               @default(0)
+  lowStockThreshold Int               @default(3)
+  /// e.g. "iPhone 15, iPhone 15 Pro". Free text, searchable.
+  compatibleWith    String            @default("")
+  /// For refurbished phones: "Excellent", "Good", ...
+  condition         String?
+  active            Boolean           @default(true)
+  isPlaceholder     Boolean           @default(false)
+  images            ProductImage[]
+  reservationItems  ReservationItem[]
+  createdAt         DateTime          @default(now())
+  updatedAt         DateTime          @updatedAt
+}
+
+/// Photos are stored in the database (small shop, few photos) and served from
+/// /api/product-images/[id], so no separate blob storage is needed.
+model ProductImage {
+  id        Int     @id @default(autoincrement())
+  productId Int
+  product   Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+  data      Bytes
+  mimeType  String
+  alt       String  @default("")
+  sortOrder Int     @default(0)
+}
+
+model Reservation {
+  id         Int               @id @default(autoincrement())
+  code       String            @unique
+  name       String
+  phone      String
+  email      String?
+  pickupAt   DateTime
+  /// pending | ready | picked_up | cancelled | expired
+  status     String            @default("pending")
+  totalCents Int
+  note       String            @default("")
+  items      ReservationItem[]
+  createdAt  DateTime          @default(now())
+  updatedAt  DateTime          @updatedAt
+
+  @@index([status, pickupAt])
+}
+
+model ReservationItem {
+  id            Int         @id @default(autoincrement())
+  reservationId Int
+  reservation   Reservation @relation(fields: [reservationId], references: [id], onDelete: Cascade)
+  productId     Int
+  product       Product     @relation(fields: [productId], references: [id])
+  name          String
+  priceCents    Int
+  qty           Int
+}
+
+// ---------- Bookings & tickets ----------
+
+model Booking {
+  id            Int      @id @default(autoincrement())
+  code          String   @unique
+  name          String
+  phone         String
+  email         String?
+  startsAt      DateTime
+  modelId       Int?
+  model         Model?   @relation(fields: [modelId], references: [id], onDelete: SetNull)
+  deviceLabel   String
+  issueSummary  String
+  /// Snapshot of the estimate at booking time (JSON from lib/pricing.ts).
+  estimateJson  String   @default("{}")
+  estimateMin   Int?
+  estimateMax   Int?
+  notes         String   @default("")
+  /// booked | checked_in | completed | cancelled | no_show
+  status        String   @default("booked")
+  ticket        Ticket?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@index([startsAt])
+}
+
+model Ticket {
+  id            Int           @id @default(autoincrement())
+  /// Public ticket number, e.g. 1042. Shown as "WP-1042".
+  number        Int           @unique
+  customerName  String
+  phone         String
+  phoneLast4    String
+  email         String?
+  deviceLabel   String
+  issueSummary  String
+  /// received | diagnosing | waiting_part | repairing | ready | picked_up
+  status        String        @default("received")
+  quotedCents   Int?
+  /// Shown to the customer on /track.
+  publicNote    String        @default("")
+  /// Staff only.
+  internalNote  String        @default("")
+  bookingId     Int?          @unique
+  booking       Booking?      @relation(fields: [bookingId], references: [id], onDelete: SetNull)
+  events        TicketEvent[]
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+
+  @@index([status])
+}
+
+model TicketEvent {
+  id        Int      @id @default(autoincrement())
+  ticketId  Int
+  ticket    Ticket   @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  status    String
+  note      String   @default("")
+  notified  String   @default("") // "email,sms"
+  createdAt DateTime @default(now())
+}
+
+// ---------- Content & settings ----------
+
+model Testimonial {
+  id        Int      @id @default(autoincrement())
+  author    String // first name only
+  text      String
+  date      DateTime
+  active    Boolean  @default(true)
+  sortOrder Int      @default(0)
+  createdAt DateTime @default(now())
+}
+
+/// "Don't see your phone?" and general contact messages.
+model ContactRequest {
+  id        Int      @id @default(autoincrement())
+  name      String
+  phone     String
+  email     String?
+  device    String   @default("")
+  message   String
+  handled   Boolean  @default(false)
+  createdAt DateTime @default(now())
+}
+
+/// Singleton row (id = 1).
+model StoreSettings {
+  id                       Int     @id @default(1)
+  diagnosticFeeCents       Int     @default(0)
+  /// none | flat | percent. Applies to every repair after the most expensive one.
+  multiRepairDiscountType  String  @default("none")
+  /// cents when flat, whole percent when percent.
+  multiRepairDiscountValue Int     @default(0)
+  /// Default for the free-glass flag on new price rows / CSV rows that leave it blank.
+  freeGlassDefault         Boolean @default(true)
+  announcementText         String  @default("")
+  announcementActive       Boolean @default(false)
+  findUsNote               String  @default("")
+  findUsNoteIsPlaceholder  Boolean @default(true)
+  /// "Repair while you shop" shows for repairs at or under this ETA.
+  shopWhileRepairMaxMinutes Int    @default(120)
+  slotMinutes              Int     @default(30)
+  slotCapacity             Int     @default(2)
+  bookingLeadMinutes       Int     @default(60)
+  bookingDaysAhead         Int     @default(14)
+  reservationHoldHours     Int     @default(24)
+  /// JSON array of area names used in page copy.
+  nearbyAreas              String  @default("[]")
+  /// Where new-booking / reservation alerts go (optional).
+  ownerNotifyEmail         String  @default("")
+  updatedAt                DateTime @updatedAt
+}
+
+/// Weekly hours. Minutes after local midnight (America/Chicago).
+model HoursRule {
+  id           Int     @id @default(autoincrement())
+  dayOfWeek    Int     @unique // 0 = Sunday
+  closed       Boolean @default(false)
+  openMinutes  Int     @default(660)
+  closeMinutes Int     @default(1140)
+}
+
+model HolidayOverride {
+  id           Int     @id @default(autoincrement())
+  /// Local date, YYYY-MM-DD.
+  date         String  @unique
+  label        String  @default("")
+  closed       Boolean @default(true)
+  openMinutes  Int?
+  closeMinutes Int?
+}
+
+// ---------- Infrastructure ----------
+
+/// Fixed-window rate limiter that works on serverless (no in-memory state).
+model RateLimit {
+  key         String   @id
+  count       Int
+  windowStart DateTime
+}
+
+/// Increments ticket numbers atomically.
+model Counter {
+  name  String @id
+  value Int
+}
