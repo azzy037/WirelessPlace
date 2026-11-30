@@ -53,7 +53,8 @@ export function useCartCount(): number {
   return useCart().reduce((n, i) => n + i.qty, 0);
 }
 
-export const MAX_QTY = 10;
+export { MAX_QTY } from "./cart-constants";
+import { MAX_QTY } from "./cart-constants";
 
 export function addToCart(item: Omit<CartItem, "qty">, qty = 1) {
   const items = [...read()];
